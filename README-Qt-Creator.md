@@ -10,8 +10,8 @@ On macOS, the kit also needs Qt Concurrent. Enable iCloud Drive in System Settin
 
 1. Deploy the website and its Firestore rules from the Website project.
 2. In Firebase Authentication, find each technician’s user UID. In the Firestore console, add an `invoiceStaff/<uid>` document for each authorized technician.
-3. On the Mac that publishes invoices, sign in and open **Square → Set up Square**. Enter a production Square API token and the Square location ID. The app verifies that the USD location accepts cards and stores the credentials in macOS Keychain. **Preferences** displays the connection status.
 
-Publish an invoice, then open its **Public record** and select **Generate Square link**. The app creates a single-use checkout for the grand total. Customers can select **Pay now** on the website when the inquiry is **Ready For Pickup**. Keep the app open and signed in on a Mac with Square connected so it can verify card payments, mark the inquiry **Done!**, and unlock the itemized PDF.
 
-For payments received outside Square, use **Review invoice payment** on the Public record tab to record receipt, then mark the inquiry **Done!** to make the PDF available.
+Publish the invoice PDF, save the repair as **Ready For Pickup**, then select it in **Public record** and click **Enable Stripe payments**. The website shows **Pay Now | Stripe** for that invoice. Stripe confirmation marks the repair **Done!** and unlocks the PDF already published from the app. You can close the app while Stripe confirms the payment.
+
+For local testing, configure the build with `-DIDYLLWILD_STRIPE_SANDBOX=ON`. Use the sandbox staff account and invoice fixtures from the website’s Stripe setup instructions. This build uses emulators on the same Mac (including iOS Simulator). Standard builds require the live payment service at the website.

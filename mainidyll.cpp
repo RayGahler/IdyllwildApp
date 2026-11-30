@@ -394,8 +394,7 @@ MainIdyll::MainIdyll(QWidget *parent)
     connect(ui->publicInquiryList, &QListWidget::itemSelectionChanged, this, &MainIdyll::updateDeleteButton);
     connect(ui->privateInquiryList, &QListWidget::itemSelectionChanged, this, &MainIdyll::updateDeleteButton);
     connect(ui->saveButton, &QPushButton::clicked, this, &MainIdyll::saveInquiry);
-    connect(ui->generateSquareLinkButton, &QPushButton::clicked, this, &MainIdyll::generateSquarePaymentLink);
-    connect(ui->reviewPaymentButton, &QPushButton::clicked, this, &MainIdyll::reviewInvoicePayment);
+    connect(ui->enableStripePaymentsButton, &QPushButton::clicked, this, &MainIdyll::enableStripePayments);
     connect(ui->savePrivateButton, &QPushButton::clicked, this, &MainIdyll::savePrivateInquiry);
     connect(ui->createInvoiceButton, &QPushButton::clicked, this, &MainIdyll::openInvoiceMaker);
     connect(ui->uploadInvoiceButton, &QPushButton::clicked, this, &MainIdyll::publishExistingInvoice);
@@ -436,9 +435,6 @@ MainIdyll::MainIdyll(QWidget *parent)
         refreshCollection(QStringLiteral("publicInquiries"));
         refreshCollection(QStringLiteral("privateInquiries"));
         refreshDeletedInquiries(true);
-        if (QDateTime::currentSecsSinceEpoch() - squareConnectionCheckedAt >= 60)
-            refreshSquareConnection();
-        checkPendingCardPayments();
     });
 
     const QString soundPath = QSettings().value(pendingSoundKey).toString();
@@ -474,14 +470,6 @@ MainIdyll::MainIdyll(QWidget *parent)
         pendingSound.setSource(defaultPendingSound);
     });
     auto *preferences = menuBar()->addMenu(tr("Preferences"));
-#ifdef Q_OS_MACOS
-    squareConnectionStatus = preferences->addAction(tr("Square API: Not connected"));
-    squareConnectionStatus->setObjectName(QStringLiteral("squareConnectionStatus"));
-    squareConnectionStatus->setEnabled(false);
-    connect(preferences, &QMenu::aboutToShow, this, &MainIdyll::refreshSquareConnection);
-    auto *square = menuBar()->addMenu(tr("Square"));
-    square->addAction(tr("Set up Square…"), this, &MainIdyll::configureSquarePayments);
-#endif
     auto *windowSize = preferences->addMenu(tr("Application size"));
     const QList<QPair<QString, QSize>> sizes{{tr("Compact (800 × 640)"), QSize(800, 640)},
                                              {tr("Standard (900 × 720)"), QSize(900, 720)},
@@ -686,7 +674,6 @@ void MainIdyll::updateInquiryActions()
     const bool canSave = !idToken.isEmpty() && !savingInquiry;
     ui->saveButton->setEnabled(canSave && publicInquiry.loaded);
     ui->savePrivateButton->setEnabled(canSave && privateInquiry.loaded);
-    ui->reviewPaymentButton->setEnabled(canSave && publicInquiry.loaded && !paymentReviewInProgress);
     updateInvoiceButtons();
     updateDeleteButton();
 }
@@ -728,23 +715,31 @@ void MainIdyll::updateInvoiceButtons()
     const QString code = invoiceInquiryCode();
     const bool available = !code.isEmpty() && invoiceStatusEligible();
     const bool enabled = available && !idToken.isEmpty() && !localTestMode
-        && !invoiceUploadInProgress && !generatingSquareLink;
+        && !invoiceUploadInProgress && !enablingStripePayments;
     ui->createInvoiceButton->setEnabled(enabled);
+#ifdef IDYLLWILD_STRIPE_SANDBOX
+    ui->uploadInvoiceButton->setEnabled(false);
+#else
     ui->uploadInvoiceButton->setEnabled(enabled);
+#endif
     const QString unavailable = tr("Load an active repair or completed inquiry to publish an invoice.");
     ui->createInvoiceButton->setToolTip(available ? tr("Create an invoice for %1.").arg(code) : unavailable);
     ui->uploadInvoiceButton->setToolTip(available ? tr("Publish an existing PDF or renew an invoice link.") : unavailable);
 
-    const QString publicStatus = publicStatusByCode.value(publicInquiry.code);
-    const bool active = publicStatus != RepairStatus::done && publicStatus != QStringLiteral("Canceled")
-        && publicStatus != RepairStatus::pendingPaymentReview;
-    const bool canGenerate = publicInquiry.loaded && publicInquiry.hasPayableInvoice && active
-        && squareConnection == SquareConnection::Connected
-        && !idToken.isEmpty() && !localTestMode && !generatingSquareLink && !invoiceUploadInProgress;
-    ui->generateSquareLinkButton->setEnabled(canGenerate && !publicInquiry.hasSquareLink);
-    ui->generateSquareLinkButton->setText(publicInquiry.hasSquareLink
-        ? tr("Square link published") : tr("Generate Square link"));
-    ui->generateSquareLinkButton->setToolTip(publicInquiry.hasSquareLink
-        ? tr("The checkout appears on the website when the repair is ready for pickup.")
-        : tr("Publish the invoice and connect Square to generate a checkout for its grand total."));
+    const auto status = publicStatusByCode.value(publicInquiry.code);
+    const bool ready = status == RepairStatus::readyForPickup;
+    const bool paid = status == RepairStatus::done && publicInquiry.hasPayableInvoice;
+    const bool canEnable = publicInquiry.loaded && publicInquiry.hasPayableInvoice && ready
+        && !idToken.isEmpty() && !localTestMode && !enablingStripePayments && !invoiceUploadInProgress;
+    ui->enableStripePaymentsButton->setEnabled(canEnable && !publicInquiry.stripeEnabled);
+    if (paid) {
+        ui->enableStripePaymentsButton->setText(tr("Invoice paid"));
+        ui->enableStripePaymentsButton->setToolTip(tr("Payment for this invoice was confirmed."));
+    } else {
+        ui->enableStripePaymentsButton->setText(publicInquiry.stripeEnabled
+            ? tr("Stripe payments enabled") : tr("Enable Stripe payments"));
+        ui->enableStripePaymentsButton->setToolTip(publicInquiry.stripeEnabled
+            ? tr("Customers can pay this invoice on the website.")
+            : tr("Publish a payable invoice and save Ready For Pickup before enabling Stripe."));
+    }
 }

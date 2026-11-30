@@ -189,7 +189,8 @@ void MainIdyll::loadCollectionRecord(bool isPublic, const QString &code)
     editor.code = code;
     editor.loaded = false;
     editor.hasPayableInvoice = false;
-    editor.hasSquareLink = false;
+    editor.invoicePaymentId.clear();
+    editor.stripeEnabled = false;
     populateInquiryEditor(isPublic, {});
     auto *label = isPublic ? ui->publicSelectedCodeLabel : ui->privateSelectedCodeLabel;
     label->setText(code.isEmpty() ? tr("Select an inquiry") : code);

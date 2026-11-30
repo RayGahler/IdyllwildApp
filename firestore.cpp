@@ -9,7 +9,43 @@
 
 namespace Firestore {
 
+#ifdef IDYLLWILD_STRIPE_SANDBOX
+const QString projectId = QStringLiteral("demo-idyllwild-stripe");
+static const auto firestoreApi = QStringLiteral("http://127.0.0.1:8080/v1/");
+#else
 const QString projectId = QStringLiteral("idyllwild-e323e");
+static const auto firestoreApi = QStringLiteral("https://firestore.googleapis.com/v1/");
+#endif
+
+QUrl signInUrl(const QString &apiKey)
+{
+#ifdef IDYLLWILD_STRIPE_SANDBOX
+    Q_UNUSED(apiKey);
+    return QUrl(QStringLiteral("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key"));
+#else
+    return QUrl(QStringLiteral("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=%1").arg(apiKey));
+#endif
+}
+
+QUrl tokenUrl()
+{
+#ifdef IDYLLWILD_STRIPE_SANDBOX
+    return QUrl(QStringLiteral("http://127.0.0.1:9099/securetoken.googleapis.com/v1/token"));
+#else
+    return QUrl(QStringLiteral("https://securetoken.googleapis.com/v1/token"));
+#endif
+}
+
+QUrl stripeEnableUrl()
+{
+#ifdef IDYLLWILD_STRIPE_SANDBOX
+    return QUrl(QStringLiteral("http://127.0.0.1:4242/staff/enable"));
+#elif defined(IDYLLWILD_STRIPE_API_ORIGIN)
+    return QUrl(QStringLiteral(IDYLLWILD_STRIPE_API_ORIGIN "/__stripe/staff/enable"));
+#else
+    return QUrl(QStringLiteral("https://idyllwildelectronics.com/__stripe/staff/enable"));
+#endif
+}
 
 QString documentsPath()
 {
@@ -37,22 +73,20 @@ QNetworkRequest authorizedRequest(const QUrl &url, const QString &idToken)
 QNetworkReply *commitWrites(QNetworkAccessManager &network, const QString &idToken,
                             const QJsonArray &writes)
 {
-    auto request = authorizedRequest(QUrl(QStringLiteral("https://firestore.googleapis.com/v1/%1:commit")
-                                              .arg(documentsPath())), idToken);
+    auto request = authorizedRequest(QUrl(firestoreApi + documentsPath() + QStringLiteral(":commit")), idToken);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     return network.post(request, QJsonDocument(QJsonObject{{"writes", writes}}).toJson(QJsonDocument::Compact));
 }
 
 QUrl inquiryUrl(const QString &collection, const QString &code)
 {
-    return QUrl(QStringLiteral("https://firestore.googleapis.com/v1/%1/%2/%3")
+    return QUrl(firestoreApi + QStringLiteral("%1/%2/%3")
                     .arg(documentsPath(), collection, QString::fromLatin1(QUrl::toPercentEncoding(code))));
 }
 
 QUrl inquiryCollectionUrl(const QString &collection)
 {
-    return QUrl(QStringLiteral("https://firestore.googleapis.com/v1/%1/%2")
-                    .arg(documentsPath(), collection));
+    return QUrl(firestoreApi + QStringLiteral("%1/%2").arg(documentsPath(), collection));
 }
 
 QDateTime inquiryReceivedAt(const QJsonObject &document)

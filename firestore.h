@@ -16,6 +16,10 @@ namespace Firestore {
 
 extern const QString projectId;
 
+QUrl signInUrl(const QString &apiKey);
+QUrl tokenUrl();
+QUrl stripeEnableUrl();
+
 QString documentsPath();
 QJsonObject createInquiryWrite(const QString &collection, const QString &code,
                                const QJsonObject &fields);

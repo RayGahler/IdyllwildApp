@@ -35,9 +35,7 @@ void MainIdyll::signIn()
 #endif
     ui->signInButton->setEnabled(false);
     ui->statusbar->showMessage(QStringLiteral("Signing in…"));
-    QNetworkRequest request(QUrl(QStringLiteral(
-        "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=%1")
-        .arg(apiKey)));
+    QNetworkRequest request(Firestore::signInUrl(apiKey));
     request.setTransferTimeout(15000);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     const QJsonObject body{
@@ -114,8 +112,6 @@ void MainIdyll::finishSignIn(const QString &token, const QString &refresh, qint6
             ui->createContactButton->setEnabled(true);
             ui->scheduleRepairButton->setEnabled(true);
             pendingTimer.start();
-            refreshSquareConnection();
-            checkPendingCardPayments();
             refreshPendingInquiries();
             refreshDeletedInquiries();
             refreshCollection("publicInquiries");
@@ -151,13 +147,7 @@ void MainIdyll::signOut()
         savingInquiry = false;
         refreshToken.clear();
         invoiceUploadInProgress = false;
-        generatingSquareLink = false;
-        ++squareConnectionRevision;
-        squareConnectionCheckedAt = 0;
-        setSquareConnection(SquareConnection::Disconnected);
-        paymentReviewInProgress = false;
-        pendingCardQueryInProgress = false;
-        squarePaymentsInProgress.clear();
+        enablingStripePayments = false;
         publicStatusByCode.clear();
 
         ui->inquiryTabs->setEnabled(false);
@@ -197,7 +187,7 @@ void MainIdyll::signOut()
 
 void MainIdyll::renewPendingSession(bool background)
 {
-    QUrl url(QStringLiteral("https://securetoken.googleapis.com/v1/token"));
+    QUrl url(Firestore::tokenUrl());
     QUrlQuery query;
     query.addQueryItem("key", apiKey);
     url.setQuery(query);

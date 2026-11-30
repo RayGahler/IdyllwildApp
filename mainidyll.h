@@ -68,23 +68,8 @@ private:
                                   const QDateTime &expiresAt, const QString &updateTime,
                                   const QJsonObject &invoiceFields, const QJsonArray &extraWrites = {});
     void reportInvoicePublicationError(const QString &message);
-    void configureSquarePayments();
-    enum class SquareConnection { Disconnected, Checking, Connected };
-    void refreshSquareConnection();
-    void setSquareConnection(SquareConnection connection);
-    void generateSquarePaymentLink();
-    void finishSquareLinkGeneration(const QString &message);
+    void enableStripePayments();
     void updatePublicInvoice(const QJsonObject &fields);
-    void reviewInvoicePayment();
-    void finishPaymentReview(const QString &message);
-    void checkPendingCardPayments();
-    void approveInvoicePayment(const QString &paymentId, const QString &updateTime,
-                               const QString &cardInquiryCode = {}, bool background = false);
-    void verifySquarePayment(const QString &code, const QString &paymentId, const QString &updateTime,
-                             bool background = false);
-    void recordReceivedInvoicePayment(const QString &code, const QString &paymentId,
-                                      const QString &invoiceNumber, qint64 amountCents);
-    void finishSquareCheck(const QString &paymentId, bool background, const QString &message);
     QString invoiceInquiryCode() const;
     QString invoiceInquiryStatus() const;
     bool invoiceStatusEligible() const;
@@ -157,7 +142,8 @@ private:
         quint64 revision = 0;
         bool loaded = false;
         bool hasPayableInvoice = false;
-        bool hasSquareLink = false;
+        QString invoicePaymentId;
+        bool stripeEnabled = false;
     };
     InquiryEditor publicInquiry;
     InquiryEditor privateInquiry;
@@ -168,14 +154,7 @@ private:
     int loginTitleSize = 0;
     bool savingInquiry = false;
     bool invoiceUploadInProgress = false;
-    QAction *squareConnectionStatus = nullptr;
-    SquareConnection squareConnection = SquareConnection::Disconnected;
-    quint64 squareConnectionRevision = 0;
-    qint64 squareConnectionCheckedAt = 0;
-    bool generatingSquareLink = false;
-    bool paymentReviewInProgress = false;
-    bool pendingCardQueryInProgress = false;
-    QSet<QString> squarePaymentsInProgress;
+    bool enablingStripePayments = false;
     QMargins baseCentralMargins;
     QString pendingCode;
     QString selectedPendingReceivedAt;

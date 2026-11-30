@@ -134,7 +134,7 @@ void MainIdyll::publishExistingInvoice()
 void MainIdyll::publishInvoicePdf(const QString &inquiryCode, const QString &invoiceNumber,
                                  const QByteArray &pdfBytes, std::optional<qint64> amountDue)
 {
-    if (idToken.isEmpty() || localTestMode || invoiceUploadInProgress || generatingSquareLink)
+    if (idToken.isEmpty() || localTestMode || invoiceUploadInProgress || enablingStripePayments)
         return;
     if (!pdfBytes.startsWith("%PDF-") || pdfBytes.size() > maximumInvoiceBytes) {
         showError(tr("Select a valid PDF no larger than 10 MB."));
@@ -251,7 +251,7 @@ void MainIdyll::saveInvoiceLink(const QString &code, const QString &invoiceNumbe
 
         if (*amountDue == 0) {
             if (!previousId.isEmpty()) {
-                reportInvoicePublicationError(tr("Use Review invoice payment to approve the existing payment."));
+                reportInvoicePublicationError(tr("This repair already has a payable invoice. Renew the original PDF to keep its payment available."));
                 return;
             }
             fields.insert("invoiceICloudUrl", url);
@@ -263,7 +263,6 @@ void MainIdyll::saveInvoiceLink(const QString &code, const QString &invoiceNumbe
         const QString paymentId = QUuid::createUuid().toString(QUuid::Id128);
         fields.insert("invoicePaymentId", Firestore::stringField(paymentId));
         fields.insert("invoiceAmountCents", QJsonObject{{"integerValue", QString::number(*amountDue)}});
-        fields.insert("invoiceCardReady", QJsonObject{{"booleanValue", false}});
         const auto status = RepairStatus::normalized(Firestore::readStringField(previous, "status"));
         if (status == RepairStatus::done || status == RepairStatus::readyForPickup)
             fields.insert("status", Firestore::stringField(RepairStatus::readyForPickup));
@@ -306,7 +305,7 @@ void MainIdyll::finishInvoicePublication(const QString &code, const QString &inv
         if (reply->error() != QNetworkReply::NoError) {
             const auto response = QJsonDocument::fromJson(reply->readAll()).object();
             const QString error = Firestore::firestoreError(response.value("error").toObject(), reply->errorString());
-            reportInvoicePublicationError(tr("The website did not accept the invoice. Check staff access and whether a customer already chose a payment method. %1")
+            reportInvoicePublicationError(tr("The website did not accept the invoice. Check staff access and whether the existing invoice is locked for payment. %1")
                                              .arg(error));
             return;
         }
