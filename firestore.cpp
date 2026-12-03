@@ -40,8 +40,6 @@ QUrl stripeEnableUrl()
 {
 #ifdef IDYLLWILD_STRIPE_SANDBOX
     return QUrl(QStringLiteral("http://127.0.0.1:4242/staff/enable"));
-#elif defined(IDYLLWILD_STRIPE_API_ORIGIN)
-    return QUrl(QStringLiteral(IDYLLWILD_STRIPE_API_ORIGIN "/__stripe/staff/enable"));
 #else
     return QUrl(QStringLiteral("https://idyllwildelectronics.com/__stripe/staff/enable"));
 #endif

@@ -71,14 +71,8 @@ else()
 endif()
 
 option(IDYLLWILD_STRIPE_SANDBOX "Use local Firebase and Stripe test services" OFF)
-set(IDYLLWILD_STRIPE_API_ORIGIN "https://idyllwild-payments.idyllwild-electronics.workers.dev" CACHE STRING "HTTPS origin for the live invoice payment API")
 if(IDYLLWILD_STRIPE_SANDBOX)
     target_compile_definitions(IdyllwildApp PRIVATE IDYLLWILD_STRIPE_SANDBOX)
-elseif(IDYLLWILD_STRIPE_API_ORIGIN)
-    if(NOT IDYLLWILD_STRIPE_API_ORIGIN MATCHES "^https://[A-Za-z0-9][A-Za-z0-9.-]*\\.[A-Za-z0-9]+$")
-        message(FATAL_ERROR "Use an HTTPS hostname with no path or trailing slash for the payment API.")
-    endif()
-    target_compile_definitions(IdyllwildApp PRIVATE IDYLLWILD_STRIPE_API_ORIGIN="${IDYLLWILD_STRIPE_API_ORIGIN}")
 endif()
 
 target_link_libraries(IdyllwildApp PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Network
