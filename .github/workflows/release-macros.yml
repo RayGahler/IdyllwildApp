@@ -31,8 +31,11 @@ jobs:
           modules: qtmultimedia
 
       - name: Install Sparkle
-        if: vars.SPARKLE_PUBLIC_KEY != ''
         run: |
+          if [[ -z "$SPARKLE_PUBLIC_KEY" ]]; then
+            echo "::error::Set the SPARKLE_PUBLIC_KEY Actions variable to build the macOS updater."
+            exit 1
+          fi
           archive="$RUNNER_TEMP/Sparkle-2.9.6.tar.xz"
           curl --fail --silent --show-error --location \
             https://github.com/sparkle-project/Sparkle/releases/download/2.9.6/Sparkle-2.9.6.tar.xz \
@@ -44,17 +47,13 @@ jobs:
       - name: Build app
         shell: bash
         run: |
-          args=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64)
-          if [[ -n "$SPARKLE_PUBLIC_KEY" ]]; then
-            args+=(
-              "-DIDYLLWILD_SPARKLE_DIR=$RUNNER_TEMP/sparkle"
-              "-DIDYLLWILD_UPDATE_PUBLIC_KEY=$SPARKLE_PUBLIC_KEY"
-              "-DIDYLLWILD_UPDATE_REPOSITORY=$GITHUB_REPOSITORY"
-              "-DIDYLLWILD_UPDATE_BUILD=$GITHUB_RUN_NUMBER"
-              "-DIDYLLWILD_UPDATE_TAG=macos-build-$GITHUB_RUN_ID"
-            )
-          fi
-          "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build "${args[@]}"
+          "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            "-DIDYLLWILD_SPARKLE_DIR=$RUNNER_TEMP/sparkle" \
+            "-DIDYLLWILD_UPDATE_PUBLIC_KEY=$SPARKLE_PUBLIC_KEY" \
+            "-DIDYLLWILD_UPDATE_REPOSITORY=$GITHUB_REPOSITORY" \
+            "-DIDYLLWILD_UPDATE_BUILD=$GITHUB_RUN_NUMBER" \
+            "-DIDYLLWILD_UPDATE_TAG=macos-build-$GITHUB_RUN_ID"
           cmake --build build --parallel
 
       - name: Deploy and verify app signature
@@ -65,6 +64,16 @@ jobs:
           codesign --force --sign - IdyllwildApp.app
           codesign --verify --deep --strict --verbose=2 IdyllwildApp.app
 
+      - name: Verify updater before packaging
+        working-directory: build
+        run: |
+          test -f IdyllwildApp.app/Contents/Frameworks/Sparkle.framework/Sparkle
+          plist=IdyllwildApp.app/Contents/Info.plist
+          test "$(plutil -extract SUPublicEDKey raw -o - "$plist")" = "$SPARKLE_PUBLIC_KEY"
+          test "$(plutil -extract CFBundleVersion raw -o - "$plist")" = "$GITHUB_RUN_NUMBER"
+          feed="https://github.com/$GITHUB_REPOSITORY/releases/download/macos-build-$GITHUB_RUN_ID/appcast.xml"
+          test "$(plutil -extract SUFeedURL raw -o - "$plist")" = "$feed"
+
       - name: Package verified app
         working-directory: build
         run: |
@@ -73,7 +82,6 @@ jobs:
             -format UDZO "release/$MACOS_ASSET"
 
       - name: Sign update and generate appcast
-        if: vars.SPARKLE_PUBLIC_KEY != ''
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         shell: bash
@@ -112,10 +120,9 @@ jobs:
         shell: bash
         run: |
           tag="macos-build-$GITHUB_RUN_ID"
-          assets=("$MACOS_ASSET")
-          if [[ -f appcast.xml ]]; then
-            assets+=(appcast.xml)
-          fi
+          test -s "$MACOS_ASSET"
+          test -s appcast.xml
+          assets=("$MACOS_ASSET" appcast.xml)
           if release=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets,isDraft); then
             for asset in "${assets[@]}"; do
               if ! jq -e --arg asset "$asset" 'any(.assets[]; .name == $asset)' <<< "$release" >/dev/null; then
