@@ -147,7 +147,7 @@ void MainIdyll::signOut()
         savingInquiry = false;
         refreshToken.clear();
         invoiceUploadInProgress = false;
-        enablingStripePayments = false;
+        invoicePaymentInProgress = false;
         publicStatusByCode.clear();
 
         ui->inquiryTabs->setEnabled(false);

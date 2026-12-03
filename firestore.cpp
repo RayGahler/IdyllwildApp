@@ -56,6 +56,11 @@ QUrl stripeDisableUrl()
     return stripeStaffUrl(QStringLiteral("disable"));
 }
 
+QUrl recordOfflinePaymentUrl()
+{
+    return stripeStaffUrl(QStringLiteral("record-offline-payment"));
+}
+
 QString documentsPath()
 {
     return QStringLiteral("projects/%1/databases/(default)/documents").arg(projectId);

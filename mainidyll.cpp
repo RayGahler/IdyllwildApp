@@ -396,6 +396,7 @@ MainIdyll::MainIdyll(QWidget *parent)
     connect(ui->privateInquiryList, &QListWidget::itemSelectionChanged, this, &MainIdyll::updateDeleteButton);
     connect(ui->saveButton, &QPushButton::clicked, this, &MainIdyll::saveInquiry);
     connect(ui->enableStripePaymentsButton, &QPushButton::clicked, this, &MainIdyll::enableStripePayments);
+    connect(ui->recordOfflinePaymentButton, &QPushButton::clicked, this, &MainIdyll::recordOfflinePayment);
     connect(ui->savePrivateButton, &QPushButton::clicked, this, &MainIdyll::savePrivateInquiry);
     connect(ui->createInvoiceButton, &QPushButton::clicked, this, &MainIdyll::openInvoiceMaker);
     connect(ui->uploadInvoiceButton, &QPushButton::clicked, this, &MainIdyll::publishExistingInvoice);
@@ -672,7 +673,7 @@ void MainIdyll::showError(const QString &message)
 
 void MainIdyll::updateInquiryActions()
 {
-    const bool canSave = !idToken.isEmpty() && !savingInquiry;
+    const bool canSave = !idToken.isEmpty() && !savingInquiry && !invoicePaymentInProgress;
     ui->saveButton->setEnabled(canSave && publicInquiry.loaded);
     ui->savePrivateButton->setEnabled(canSave && privateInquiry.loaded);
     updateInvoiceButtons();
@@ -716,7 +717,7 @@ void MainIdyll::updateInvoiceButtons()
     const QString code = invoiceInquiryCode();
     const bool available = !code.isEmpty() && invoiceStatusEligible();
     const bool enabled = available && !idToken.isEmpty() && !localTestMode
-        && !invoiceUploadInProgress && !enablingStripePayments;
+        && !invoiceUploadInProgress && !invoicePaymentInProgress;
     ui->createInvoiceButton->setEnabled(enabled);
 #ifdef IDYLLWILD_STRIPE_SANDBOX
     ui->uploadInvoiceButton->setEnabled(false);
@@ -729,11 +730,11 @@ void MainIdyll::updateInvoiceButtons()
 
     const auto status = publicStatusByCode.value(publicInquiry.code);
     const bool ready = status == RepairStatus::readyForPickup;
-    const bool paid = status == RepairStatus::done && publicInquiry.hasPayableInvoice;
-    const bool canEnable = publicInquiry.loaded && publicInquiry.hasPayableInvoice && ready
-        && !idToken.isEmpty() && !localTestMode && !enablingStripePayments && !invoiceUploadInProgress;
-    ui->enableStripePaymentsButton->setEnabled(canEnable && !publicInquiry.stripeEnabled);
-    if (paid) {
+    const bool canManage = publicInquiry.loaded && publicInquiry.hasPayableInvoice && !publicInquiry.invoicePaid
+        && !idToken.isEmpty() && !localTestMode && !invoicePaymentInProgress && !invoiceUploadInProgress && !savingInquiry;
+    ui->enableStripePaymentsButton->setEnabled(canManage && ready && !publicInquiry.stripeEnabled);
+    ui->recordOfflinePaymentButton->setEnabled(canManage && !publicInquiry.invoiceNumber.isEmpty());
+    if (publicInquiry.invoicePaid) {
         ui->enableStripePaymentsButton->setText(tr("Invoice paid"));
         ui->enableStripePaymentsButton->setToolTip(tr("Payment for this invoice was confirmed."));
     } else {

@@ -294,7 +294,7 @@ QListWidgetItem *MainIdyll::selectedInquiry() const
 
 void MainIdyll::updateDeleteButton()
 {
-    ui->deleteInquiryButton->setEnabled(!idToken.isEmpty() && !savingInquiry
+    ui->deleteInquiryButton->setEnabled(!idToken.isEmpty() && !savingInquiry && !invoicePaymentInProgress
                                         && ui->refreshPublicButton->isEnabled()
                                         && ui->refreshPrivateButton->isEnabled()
                                         && selectedInquiry());

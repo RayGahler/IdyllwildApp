@@ -20,6 +20,7 @@ QUrl signInUrl(const QString &apiKey);
 QUrl tokenUrl();
 QUrl stripeEnableUrl();
 QUrl stripeDisableUrl();
+QUrl recordOfflinePaymentUrl();
 
 QString documentsPath();
 QJsonObject createInquiryWrite(const QString &collection, const QString &code,

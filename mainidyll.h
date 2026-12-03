@@ -69,6 +69,7 @@ private:
                                   const QJsonObject &invoiceFields, const QJsonArray &extraWrites = {});
     void reportInvoicePublicationError(const QString &message);
     void enableStripePayments();
+    void recordOfflinePayment();
     void updatePublicInvoice(const QJsonObject &fields);
     QString invoiceInquiryCode() const;
     QString invoiceInquiryStatus() const;
@@ -144,7 +145,10 @@ private:
         bool loaded = false;
         bool hasPayableInvoice = false;
         QString invoicePaymentId;
+        QString invoiceNumber;
+        qint64 invoiceAmountCents = 0;
         bool stripeEnabled = false;
+        bool invoicePaid = false;
     };
     InquiryEditor publicInquiry;
     InquiryEditor privateInquiry;
@@ -155,7 +159,7 @@ private:
     int loginTitleSize = 0;
     bool savingInquiry = false;
     bool invoiceUploadInProgress = false;
-    bool enablingStripePayments = false;
+    bool invoicePaymentInProgress = false;
     QMargins baseCentralMargins;
     QString pendingCode;
     QString selectedPendingReceivedAt;

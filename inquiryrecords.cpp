@@ -185,12 +185,10 @@ void MainIdyll::applyPrivateInquiryFilter()
 void MainIdyll::loadCollectionRecord(bool isPublic, const QString &code)
 {
     auto &editor = isPublic ? publicInquiry : privateInquiry;
-    const auto revision = ++editor.revision;
+    const auto revision = editor.revision + 1;
+    editor = {};
+    editor.revision = revision;
     editor.code = code;
-    editor.loaded = false;
-    editor.hasPayableInvoice = false;
-    editor.invoicePaymentId.clear();
-    editor.stripeEnabled = false;
     populateInquiryEditor(isPublic, {});
     auto *label = isPublic ? ui->publicSelectedCodeLabel : ui->privateSelectedCodeLabel;
     label->setText(code.isEmpty() ? tr("Select an inquiry") : code);
@@ -313,7 +311,7 @@ void MainIdyll::savePrivateInquiry()
 void MainIdyll::saveInquiryRecords(bool isPublic)
 {
     const auto &editor = isPublic ? publicInquiry : privateInquiry;
-    if (idToken.isEmpty() || savingInquiry || !editor.loaded)
+    if (idToken.isEmpty() || savingInquiry || invoicePaymentInProgress || !editor.loaded)
         return;
 
     const QString code = editor.code;
@@ -360,7 +358,7 @@ void MainIdyll::saveInquiryRecords(bool isPublic)
             const bool completionDenied = isPublic && RepairStatus::normalized(fields.value("status").toString()) == QStringLiteral("Done!")
                 && error.value("status").toString() == QStringLiteral("PERMISSION_DENIED");
             showError(completionDenied
-                ? tr("Could not mark the inquiry Done! Check payment approval in Review invoice payment and verify your staff access.")
+                ? tr("Could not mark the inquiry Done! Sign in with an authorized invoice staff account.")
                 : tr("Could not save inquiry %1. %2").arg(code, Firestore::firestoreError(error, reply->errorString())));
         } else {
             if (isPublic) {

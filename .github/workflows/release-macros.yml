@@ -49,6 +49,7 @@ jobs:
         run: |
           "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 \
             "-DIDYLLWILD_SPARKLE_DIR=$RUNNER_TEMP/sparkle" \
             "-DIDYLLWILD_UPDATE_PUBLIC_KEY=$SPARKLE_PUBLIC_KEY" \
             "-DIDYLLWILD_UPDATE_REPOSITORY=$GITHUB_REPOSITORY" \

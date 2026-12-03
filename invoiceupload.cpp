@@ -135,7 +135,7 @@ void MainIdyll::publishExistingInvoice()
 void MainIdyll::publishInvoicePdf(const QString &inquiryCode, const QString &invoiceNumber,
                                  const QByteArray &pdfBytes, std::optional<qint64> amountDue)
 {
-    if (idToken.isEmpty() || localTestMode || invoiceUploadInProgress || enablingStripePayments)
+    if (idToken.isEmpty() || localTestMode || invoiceUploadInProgress || invoicePaymentInProgress)
         return;
     if (!pdfBytes.startsWith("%PDF-") || pdfBytes.size() > maximumInvoiceBytes) {
         showError(tr("Select a valid PDF no larger than 10 MB."));
