@@ -436,29 +436,86 @@ private:
             totalValues[index]->setText(moneyText(values[index]));
     }
 
-    QString renderHtml(const QList<Line> &lines, const Totals &totals, const QString &invoiceId) const
+    void drawInvoiceHeader(QPainter &painter, qreal width, const QString &invoiceId) const
     {
+        const QColor forest(QStringLiteral("#203D2B"));
+        const QColor detail(QStringLiteral("#456454"));
+        const QString family = QStringLiteral("Avenir Next");
+        painter.fillRect(QRectF(0, 0, width, 2), forest);
+
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(forest);
+        painter.drawEllipse(QRectF(0, 19, 51, 51));
+        painter.drawImage(QRectF(2, 21, 47, 47), QImage(QStringLiteral(":/branding/invoice-logo.png")));
+
+        painter.setPen(forest);
+        painter.setFont(QFont(family, 20, QFont::DemiBold));
+        painter.drawText(QPointF(64, 43), tr("Idyllwild"));
+        painter.setFont(QFont(family, 10));
+        painter.drawText(QPointF(64, 58), tr("Electronic Repair & More"));
+
+        painter.setFont(QFont(family, 32, QFont::DemiBold));
+        painter.drawText(QRectF(width / 2, 9, width / 2, 38), Qt::AlignRight | Qt::AlignVCenter,
+                         tr("Invoice"));
+        painter.setPen(detail);
+        painter.setFont(QFont(family, 10, QFont::DemiBold));
+        painter.drawText(QRectF(width / 2, 47, width / 2, 14), Qt::AlignRight | Qt::AlignVCenter, invoiceId);
+        painter.setFont(QFont(family, 10));
+        painter.drawText(QRectF(width / 2, 62, width / 2, 13), Qt::AlignRight | Qt::AlignVCenter,
+                         invoiceDate->date().toString(QStringLiteral("MMMM d, yyyy")));
+
+        painter.setPen(QColor(QStringLiteral("#BCCBC0")));
+        painter.drawLine(QLineF(0, 84, width, 84));
+    }
+
+    void drawInvoiceFooter(QPainter &painter, qreal width, qreal top) const
+    {
+        const QString family = QStringLiteral("Avenir Next");
+        painter.setPen(QColor(QStringLiteral("#BCCBC0")));
+        painter.drawLine(QLineF(0, top, width, top));
+
+        painter.setPen(QColor(QStringLiteral("#203D2B")));
+        painter.setFont(QFont(family, 10, QFont::DemiBold));
+        painter.drawText(QPointF(0, top + 18), tr("Ryan Foglesong, owner"));
+        painter.drawText(QRectF(width / 2, top + 7, width / 2, 16), Qt::AlignRight | Qt::AlignVCenter,
+                         tr("Located at Idyllwild Head Shop"));
+        painter.setFont(QFont(family, 9));
+        painter.drawText(QPointF(0, top + 32), QStringLiteral("(760) 218-5838"));
+        painter.drawText(QPointF(0, top + 45), QStringLiteral("idyllwildelectronics.com"));
+        painter.drawText(QRectF(width / 2, top + 22, width / 2, 26), Qt::AlignRight | Qt::AlignTop,
+                         tr("54200 N Circle Drive, Unit D1\nIdyllwild, CA 92549"));
+    }
+
+    QString renderHtml(const QList<Line> &lines, const Totals &totals) const
+    {
+        const auto problem = problemEdit->toPlainText().trimmed();
+        const auto problemSection = problem.isEmpty() ? QString() : QStringLiteral(
+            "<p style='margin-top:14px;margin-bottom:0;color:#30493A;'>"
+            "<strong>Reported issue</strong><br>%1</p>").arg(htmlText(problem));
         QString html = QStringLiteral(
-            "<html><body style='font-family:Arial,Helvetica,sans-serif;color:#203229;font-size:10pt;'>"
-            "<table width='100%' cellpadding='10' cellspacing='0' bgcolor='#1F3D2B'>"
-            "<tr><td width='45'><img src='invoice-logo' width='42' height='42'></td>"
-            "<td style='color:#FFFFFF;font-size:13pt'><b>Idyllwild Electronic Repair &amp; More</b></td>"
-            "<td align='right' style='color:#FFFFFF'><b>INVOICE</b><br>%1</td></tr></table>"
-            "<table width='100%' cellpadding='8' cellspacing='0' bgcolor='#EEF4EF'>"
-            "<tr><td width='50%'><b>Invoice date</b> &nbsp; %2</td>"
-            "<td width='50%'><b>Inquiry code</b> &nbsp; %3</td></tr></table>"
-            "<table width='100%' cellpadding='8' cellspacing='0'><tr>"
-            "<td width='50%' valign='top'><b style='color:#28583A'>BILL TO</b><br>%4%5%6</td>"
-            "<td width='50%' valign='top'><b style='color:#28583A'>DEVICE</b><br>%7%8</td></tr></table>"
+            "<html><head><style>"
+            "body { color:#22362A;font-size:10pt; }"
+            ".label { color:#456454;font-size:9pt;font-weight:bold; }"
+            ".detail { color:#354E40; }"
+            "</style></head><body>"
+            "<table width='100%' cellpadding='0' cellspacing='0'><tr>"
+            "<td width='38%' valign='top'><span class='label'>BILL TO</span><br>"
+            "<b style='font-size:12pt'>%1</b><span class='detail'>%2%3</span></td><td width='4%'></td>"
+            "<td width='34%' valign='top'><span class='label'>DEVICE</span><br>"
+            "<b style='font-size:12pt'>%4</b><span class='detail'>%5</span></td><td width='4%'></td>"
+            "<td width='20%' valign='top' align='right'><span class='label'>INQUIRY CODE</span><br>"
+            "<b style='font-size:11pt'>%6</b></td></tr></table>%7"
+            "<p class='label' style='margin-top:22px;margin-bottom:6px;'>REPAIR CHARGES</p>"
             "<table width='100%' cellpadding='4' cellspacing='0'>"
-            "<tr bgcolor='#1F3D2B' style='color:#FFFFFF'><th align='left'>Description</th>"
-            "<th align='left'>Type</th><th align='right'>Qty</th>"
-            "<th align='right' style='white-space:nowrap'>Unit price</th><th align='right'>Amount</th></tr>")
-            .arg(htmlText(invoiceId), htmlText(invoiceDate->date().toString(QStringLiteral("MMMM d, yyyy"))),
-                 htmlText(code), htmlText(nameEdit->text().trimmed()), htmlBreak(phoneEdit->text().trimmed()),
-                 htmlBreak(emailEdit->text().trimmed()),
-                 htmlText(deviceType->currentText()) + htmlBreak(modelEdit->text().trimmed()),
-                 htmlBreak(problemEdit->toPlainText().trimmed()));
+            "<tr bgcolor='#F0EEE5' style='color:#294936;font-size:9.5pt;font-weight:bold;'>"
+            "<td width='49%'>Description</td><td width='11%'>Type</td>"
+            "<td width='7%' align='right'>Qty</td><td width='15%' align='right'>Unit price</td>"
+            "<td width='18%' align='right'>Amount</td></tr>")
+            .arg(htmlText(nameEdit->text().trimmed()), htmlBreak(phoneEdit->text().trimmed()),
+                 htmlBreak(emailEdit->text().trimmed()), htmlText(deviceType->currentText()),
+                 htmlBreak(modelEdit->text().trimmed()), htmlText(code), problemSection);
 
         int row = 0;
         for (const auto &line : lines) {
@@ -467,11 +524,12 @@ private:
                 quantity.chop(1);
             if (quantity.endsWith(QLatin1Char('.')))
                 quantity.chop(1);
-            html += QStringLiteral("<tr bgcolor='%1'><td>%2</td><td>%3</td>"
-                                   "<td align='right' style='white-space:nowrap'>%4</td>"
-                                   "<td align='right' style='white-space:nowrap'>%5</td>"
-                                   "<td align='right' style='white-space:nowrap'>%6</td></tr>")
-                        .arg(row++ % 2 == 0 ? QStringLiteral("#F0F5F1") : QStringLiteral("#FFFFFF"),
+            html += QStringLiteral("<tr bgcolor='%1'><td valign='top'>%2</td>"
+                                   "<td class='detail' valign='top'>%3</td>"
+                                   "<td align='right' valign='top' style='white-space:nowrap'>%4</td>"
+                                   "<td align='right' valign='top' style='white-space:nowrap'>%5</td>"
+                                   "<td align='right' valign='top' style='white-space:nowrap'><b>%6</b></td></tr>")
+                        .arg(row++ % 2 == 0 ? QStringLiteral("#FFFFFF") : QStringLiteral("#F6F8F5"),
                              htmlText(line.description),
                              line.discount ? tr("Discount") : line.part ? tr("Part") : tr("Labor"),
                              quantity, moneyText(line.discount ? -line.unitCents : line.unitCents),
@@ -481,18 +539,20 @@ private:
         const QString notes = notesEdit->toPlainText().trimmed();
         const QString notesSection = notes.isEmpty()
             ? QString()
-            : QStringLiteral("<p><b>Notes</b><br>%1</p>").arg(htmlText(notes));
+            : QStringLiteral("<span class='label'>NOTES</span><br><span class='detail'>%1</span>")
+                  .arg(htmlText(notes));
         html += QStringLiteral(
             "</table><br><table width='100%' cellpadding='0' cellspacing='0'><tr>"
-            "<td width='48%' valign='top'>%1</td>"
-            "<td width='52%' valign='top'><table width='100%' cellpadding='4' cellspacing='0' bgcolor='#EEF4EF'>"
+            "<td width='49%' valign='top'>%1</td><td width='5%'></td>"
+            "<td width='46%' valign='top'><table width='100%' cellpadding='4' cellspacing='0'>"
             "<tr><td>Parts</td><td align='right'>%2</td></tr>"
             "<tr><td>Labor</td><td align='right'>%3</td></tr>"
             "<tr><td>Discounts</td><td align='right'>%4</td></tr>"
-            "<tr><td>Subtotal</td><td align='right'>%5</td></tr>"
+            "<tr><td><b>Subtotal</b></td><td align='right'><b>%5</b></td></tr>"
             "<tr><td>Sales tax (%6%)</td><td align='right'>%7</td></tr>"
-            "<tr bgcolor='#1F3D2B' style='color:#FFFFFF;font-size:12pt'>"
-            "<td><b>Grand total</b></td><td align='right'><b>%8</b></td></tr>"
+            "<tr bgcolor='#203D2B' style='color:#FFFFFF;'>"
+            "<td valign='middle'><b>Invoice total</b></td>"
+            "<td align='right' style='white-space:nowrap'><b style='font-size:16pt'>%8</b></td></tr>"
             "</table></td></tr></table></body></html>")
                     .arg(notesSection, moneyText(totals.parts), moneyText(totals.labor),
                          moneyText(-totals.discounts), moneyText(totals.subtotal),
@@ -534,29 +594,21 @@ private:
             writer.setTitle(tr("Invoice %1").arg(invoiceId));
             writer.setCreator(QStringLiteral("Idyllwild Electronic Repair & More"));
             writer.setPageSize(QPageSize(QPageSize::Letter));
-            writer.setPageMargins(QMarginsF(12, 12, 12, 12), QPageLayout::Millimeter);
-            const QRect pageRect = writer.pageLayout().paintRectPixels(writer.resolution());
-            const QSize pageSize = pageRect.size();
-
-            const QImage signature(QStringLiteral(":/branding/invoice-signature.png"));
-            // Draw the contact portion of the supplied image, starting after its logo.
-            const QRect contactArea = signature.rect().adjusted(292, 0, 0, 0);
-            const QSizeF signatureSize = QSizeF(contactArea.size()).scaled(
-                QSizeF(290, 124), Qt::KeepAspectRatio);
-            const qreal footerTop = pageSize.height() - signatureSize.height() - 10;
+            writer.setPageMargins(QMarginsF(15, 14, 15, 14), QPageLayout::Millimeter);
+            const QSize pageSize = writer.pageLayout().paintRectPixels(writer.resolution()).size();
+            constexpr qreal bodyTop = 99;
+            const qreal footerTop = pageSize.height() - 58;
 
             QTextDocument document;
             document.documentLayout()->setPaintDevice(&writer);
             document.setDocumentMargin(0);
-            document.setDefaultFont(QFont(QStringLiteral("Arial"), 10));
-            document.addResource(QTextDocument::ImageResource, QUrl(QStringLiteral("invoice-logo")),
-                                 QImage(QStringLiteral(":/branding/invoice-logo.png")));
-            document.setHtml(renderHtml(lines, totals, invoiceId));
+            document.setDefaultFont(QFont(QStringLiteral("Avenir Next"), 10));
+            document.setHtml(renderHtml(lines, totals));
             document.setTextWidth(pageSize.width());
 
-            // Reserve space for the shop information on the same Letter page.
+            // Keep the heading and contact details at full size even when the body needs to shrink.
             constexpr qreal minimumScale = 0.75;
-            const qreal bodyHeight = footerTop - 14;
+            const qreal bodyHeight = footerTop - bodyTop - 16;
             const qreal suggestedScale = qBound(minimumScale, bodyHeight / document.size().height(), 1.0);
             if (suggestedScale < 1.0)
                 document.setTextWidth(pageSize.width() / suggestedScale);
@@ -571,21 +623,13 @@ private:
 
             QPainter painter(&writer);
             if (painter.isActive()) {
+                drawInvoiceHeader(painter, pageSize.width(), invoiceId);
                 painter.save();
+                painter.translate(0, bodyTop);
                 painter.scale(scale, scale);
                 document.drawContents(&painter);
                 painter.restore();
-                painter.setPen(QColor(QStringLiteral("#B6C7BB")));
-                painter.drawLine(QLineF(0, footerTop, pageSize.width(), footerTop));
-                painter.setRenderHint(QPainter::SmoothPixmapTransform);
-                painter.drawImage(QRectF(QPointF(0, footerTop + 10), signatureSize),
-                                  signature, contactArea);
-                painter.setPen(QColor(QStringLiteral("#304D3C")));
-                painter.setFont(QFont(QStringLiteral("Arial"), 9));
-                const QRectF address(signatureSize.width() + 10, footerTop + 10,
-                                     pageSize.width() - signatureSize.width() - 10, signatureSize.height());
-                painter.drawText(address, Qt::AlignRight | Qt::AlignVCenter,
-                                 tr("Located at Idyllwild Head Shop\n54200 N Circle Drive, Unit D1\nIdyllwild, CA 92549"));
+                drawInvoiceFooter(painter, pageSize.width(), footerTop);
             }
         }
         if (!output.startsWith("%PDF-")) {
