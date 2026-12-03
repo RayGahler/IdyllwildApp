@@ -329,15 +329,20 @@ void MainIdyll::archiveInquiry(const QString &code, const QString &label, bool f
     if (code.isEmpty())
         return;
 
+    const auto session = sessionGeneration;
     const auto choice = QMessageBox::question(
         this, tr("Delete inquiry"),
         (fromPending
-             ? tr("Move pending inquiry %1 to Deleted Inquires?")
-             : tr("Move inquiry %1 from the public and private collections to Deleted Inquires?")).arg(label),
+             ? tr("Move pending inquiry %1 to Deleted Inquiries?")
+             : tr("Move inquiry %1 from the public and private collections to Deleted Inquiries?")).arg(label),
         QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
-    if (choice != QMessageBox::Yes)
-        return;
+    if (choice == QMessageBox::Yes && session == sessionGeneration)
+        archiveInquiryRecords(code, label, fromPending, false);
+}
 
+void MainIdyll::archiveInquiryRecords(const QString &code, const QString &label, bool fromPending, bool checkoutClosed)
+{
+    const auto session = sessionGeneration;
     ui->centralwidget->setEnabled(false);
     ui->statusbar->showMessage(tr("Archiving inquiry %1…").arg(label));
 
@@ -345,6 +350,7 @@ void MainIdyll::archiveInquiry(const QString &code, const QString &label, bool f
     const auto fail = [this, label](const QString &message) {
         ui->centralwidget->setEnabled(true);
         updateDeleteButton();
+        updatePendingDeleteButton();
         const QString title = tr("Could not archive inquiry %1").arg(label);
         ui->statusbar->showMessage(title);
         QMessageBox dialog(QMessageBox::Warning, title, message, QMessageBox::Ok, this);
@@ -368,17 +374,17 @@ void MainIdyll::archiveInquiry(const QString &code, const QString &label, bool f
         {"deletedAt", QJsonObject{{"timestampValue", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)}}}
     };
 
-    const auto read = [this, archive, fail, path, code, label, fromPending](
+    const auto read = [this, archive, fail, path, code, label, fromPending, checkoutClosed, session](
                           const QString &collection, const QString &field) {
         const QString name = path + "/" + collection + "/" + code;
         QNetworkRequest request(inquiryUrl(collection, code));
         request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(idToken).toUtf8());
         auto *reply = network.get(request);
         connect(reply, &QNetworkReply::finished, this,
-                [this, reply, archive, fail, path, collection, name, field, code, label, fromPending] {
+                [this, reply, archive, fail, path, collection, name, field, code, label, fromPending, checkoutClosed, session] {
             const auto document = QJsonDocument::fromJson(reply->readAll()).object();
             reply->deleteLater();
-            if (archive->failed)
+            if (archive->failed || session != sessionGeneration)
                 return;
 
             QJsonObject precondition;
@@ -411,6 +417,53 @@ void MainIdyll::archiveInquiry(const QString &code, const QString &label, bool f
                 return;
             }
 
+            const auto publicFields = archive->fields.value("publicRecord").toObject()
+                .value("mapValue").toObject().value("fields").toObject();
+            if (publicFields.value("invoiceStripeReady").toObject().value("booleanValue").toBool()) {
+                const auto paymentId = Firestore::readStringField(publicFields, QStringLiteral("invoicePaymentId"));
+                if (checkoutClosed || paymentId.isEmpty()) {
+                    fail(tr("Stripe checkout changed. Refresh the inquiry before archiving it."));
+                    return;
+                }
+                const auto close = QMessageBox::question(
+                    this, tr("Close Stripe checkout?"),
+                    tr("Close Pay Now for invoice %1 and move inquiry %2 to Deleted Inquiries? "
+                       "Stripe can close an unpaid checkout. A payment that has succeeded or is still processing "
+                       "will keep the inquiry in place.")
+                        .arg(Firestore::readStringField(publicFields, QStringLiteral("invoiceNumber")), label),
+                    QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+                if (session != sessionGeneration)
+                    return;
+                if (close != QMessageBox::Yes) {
+                    ui->centralwidget->setEnabled(true);
+                    updateDeleteButton();
+                    updatePendingDeleteButton();
+                    ui->statusbar->showMessage(tr("Inquiry %1 kept.").arg(label));
+                    return;
+                }
+
+                ui->statusbar->showMessage(tr("Closing Stripe checkout…"));
+                auto request = Firestore::authorizedRequest(Firestore::stripeDisableUrl(), idToken);
+                request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+                request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+                request.setTransferTimeout(45000);
+                const QJsonObject invoice{{"code", code}, {"paymentId", paymentId}};
+                auto *disable = network.post(request, QJsonDocument(invoice).toJson(QJsonDocument::Compact));
+                connect(disable, &QNetworkReply::finished, this, [this, disable, fail, code, label, session] {
+                    const auto response = QJsonDocument::fromJson(disable->readAll()).object();
+                    disable->deleteLater();
+                    if (session != sessionGeneration)
+                        return;
+                    if (disable->error() != QNetworkReply::NoError || !response.value("disabled").toBool()) {
+                        const auto message = response.value("message").toString();
+                        fail(message.isEmpty() ? tr("Could not close Stripe checkout. Check the invoice and try again.") : message);
+                        return;
+                    }
+                    archiveInquiryRecords(code, label, false, true);
+                });
+                return;
+            }
+
             const QString archiveName = path + "/" + deletedCollection + "/"
                                         + QUuid::createUuid().toString(QUuid::WithoutBraces);
             archive->writes.prepend(QJsonObject{
@@ -418,14 +471,18 @@ void MainIdyll::archiveInquiry(const QString &code, const QString &label, bool f
                 {"currentDocument", QJsonObject{{"exists", false}}}
             });
             auto *commit = Firestore::commitWrites(network, idToken, archive->writes);
-            connect(commit, &QNetworkReply::finished, this, [this, commit, fail, code, label, fromPending] {
+            connect(commit, &QNetworkReply::finished, this, [this, commit, fail, code, label, fromPending, checkoutClosed, session] {
                 const auto result = QJsonDocument::fromJson(commit->readAll()).object();
                 commit->deleteLater();
+                if (session != sessionGeneration)
+                    return;
                 const auto commitError = result.value("error").toObject();
                 if (commit->error() != QNetworkReply::NoError || !commitError.isEmpty()) {
                     QString message = tr("Saving the archive and deleting the source records failed.\n\n%1")
                                           .arg(firestoreError(commitError, commit->errorString()));
-                    if (commitError.value("status").toString() == "PERMISSION_DENIED"
+                    if (checkoutClosed) {
+                        message += tr("\n\nStripe checkout is closed. Refresh the inquiry and retry the archive.");
+                    } else if (commitError.value("status").toString() == "PERMISSION_DENIED"
                         || commit->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 403) {
                         message += tr("\n\nCheck that the Firestore rules allow your account to create "
                                       "documents in %1 and delete the source inquiry.")
@@ -454,7 +511,7 @@ void MainIdyll::archiveInquiry(const QString &code, const QString &label, bool f
                 ui->centralwidget->setEnabled(true);
                 updateDeleteButton();
                 updatePendingDeleteButton();
-                ui->statusbar->showMessage(tr("Inquiry %1 moved to Deleted Inquires.").arg(label));
+                ui->statusbar->showMessage(tr("Inquiry %1 moved to Deleted Inquiries.").arg(label));
             });
         });
     };

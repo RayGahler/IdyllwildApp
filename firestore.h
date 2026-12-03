@@ -19,6 +19,7 @@ extern const QString projectId;
 QUrl signInUrl(const QString &apiKey);
 QUrl tokenUrl();
 QUrl stripeEnableUrl();
+QUrl stripeDisableUrl();
 
 QString documentsPath();
 QJsonObject createInquiryWrite(const QString &collection, const QString &code,

@@ -112,6 +112,7 @@ private:
     void deleteSelectedInquiry();
     void deletePendingInquiry();
     void archiveInquiry(const QString &code, const QString &label, bool fromPending);
+    void archiveInquiryRecords(const QString &code, const QString &label, bool fromPending, bool checkoutClosed);
 
     void showError(const QString &message);
     void updateInquiryActions();

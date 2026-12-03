@@ -36,13 +36,24 @@ QUrl tokenUrl()
 #endif
 }
 
-QUrl stripeEnableUrl()
+static QUrl stripeStaffUrl(const QString &action)
 {
 #ifdef IDYLLWILD_STRIPE_SANDBOX
-    return QUrl(QStringLiteral("http://127.0.0.1:4242/staff/enable"));
+    const auto base = QStringLiteral("http://127.0.0.1:4242/staff/");
 #else
-    return QUrl(QStringLiteral("https://idyllwildelectronics.com/__stripe/staff/enable"));
+    const auto base = QStringLiteral("https://idyllwildelectronics.com/__stripe/staff/");
 #endif
+    return QUrl(base + action);
+}
+
+QUrl stripeEnableUrl()
+{
+    return stripeStaffUrl(QStringLiteral("enable"));
+}
+
+QUrl stripeDisableUrl()
+{
+    return stripeStaffUrl(QStringLiteral("disable"));
 }
 
 QString documentsPath()
