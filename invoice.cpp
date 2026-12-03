@@ -40,6 +40,7 @@
 #include <QtMath>
 
 #include <array>
+#include <utility>
 
 namespace {
 QString moneyText(qint64 cents)
@@ -675,14 +676,16 @@ QUrl customerInvoiceUrl(const QString &inquiryCode, const QString &invoiceNumber
     return url;
 }
 
-bool createInvoice(QWidget *parent, const QString &inquiryCode,
-                   const QJsonObject &privateFields, GeneratedInvoice *result)
+void openInvoiceEditor(QWidget *parent, const QString &inquiryCode, const QJsonObject &privateFields,
+                       std::function<void(std::optional<GeneratedInvoice>)> finished)
 {
-    InvoiceEditor dialog(inquiryCode, privateFields, parent);
-    if (dialog.exec() != QDialog::Accepted)
-        return false;
-    result->number = dialog.invoiceNumber();
-    result->pdf = dialog.pdfBytes();
-    result->amountDueCents = dialog.amountDue();
-    return !result->number.isEmpty() && result->pdf.startsWith("%PDF-");
+    auto *dialog = new InvoiceEditor(inquiryCode, privateFields, parent);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    QObject::connect(dialog, &QDialog::finished, parent, [dialog, finished = std::move(finished)](int result) {
+        if (result == QDialog::Accepted)
+            finished(GeneratedInvoice{dialog->invoiceNumber(), dialog->pdfBytes(), dialog->amountDue()});
+        else
+            finished(std::nullopt);
+    });
+    dialog->open();
 }

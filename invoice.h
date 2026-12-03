@@ -7,6 +7,9 @@
 #include <QString>
 #include <QUrl>
 
+#include <functional>
+#include <optional>
+
 class QWidget;
 
 struct GeneratedInvoice
@@ -19,8 +22,8 @@ struct GeneratedInvoice
 QUrl customerInvoiceUrl(const QString &inquiryCode, const QString &invoiceNumber,
                         const QString &paymentMethod = {});
 
-bool createInvoice(QWidget *parent, const QString &inquiryCode,
-                   const QJsonObject &privateFields, GeneratedInvoice *result);
+void openInvoiceEditor(QWidget *parent, const QString &inquiryCode, const QJsonObject &privateFields,
+                       std::function<void(std::optional<GeneratedInvoice>)> finished);
 
 #ifdef Q_OS_MACOS
 struct ICloudInvoiceLink

@@ -17,7 +17,7 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.9.3'
+          version: '6.12.1'
           host: mac
           target: desktop
           arch: clang_64

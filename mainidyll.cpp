@@ -365,6 +365,7 @@ MainIdyll::MainIdyll(QWidget *parent)
     ui->savePrivateButton->setEnabled(false);
 
     connect(ui->signInButton, &QPushButton::clicked, this, &MainIdyll::signIn);
+    connect(ui->passwordEdit, &QLineEdit::returnPressed, this, &MainIdyll::signIn);
     connect(ui->signOutButton, &QPushButton::clicked, this, &MainIdyll::signOut);
     connect(ui->loadButton, &QPushButton::clicked, this, &MainIdyll::loadInquiry);
     connect(ui->deleteInquiryButton, &QPushButton::clicked, this, &MainIdyll::deleteSelectedInquiry);

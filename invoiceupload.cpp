@@ -79,31 +79,32 @@ void MainIdyll::openInvoiceMaker()
         }
 
         ui->statusbar->clearMessage();
-        GeneratedInvoice invoice;
-        const bool submitted = createInvoice(
-            this, code, response.value(QStringLiteral("fields")).toObject(), &invoice);
-        if (session != sessionGeneration)
-            return;
-        invoiceUploadInProgress = false;
-        updateInvoiceButtons();
-        if (!submitted)
-            return;
-        const QString invoiceDirectory = localInvoiceDirectory(code);
-        if (!QDir().mkpath(invoiceDirectory)) {
-            showError(tr("The invoice was created, but its local folder could not be created."));
-            return;
-        }
-        const QString localInvoicePath = QDir(invoiceDirectory).filePath(
-            QStringLiteral("%1.pdf").arg(safeInvoiceName(invoice.number)));
-        QSaveFile localFile(localInvoicePath);
-        if (!localFile.open(QIODevice::WriteOnly)
-            || localFile.write(invoice.pdf) != invoice.pdf.size() || !localFile.commit()) {
-            showError(tr("The invoice was created, but could not be saved locally: %1")
-                          .arg(localFile.errorString()));
-            return;
-        }
-        QDesktopServices::openUrl(QUrl::fromLocalFile(localInvoicePath));
-        publishInvoicePdf(code, invoice.number, invoice.pdf, invoice.amountDueCents);
+        openInvoiceEditor(this, code, response.value(QStringLiteral("fields")).toObject(),
+                          [this, code, session](std::optional<GeneratedInvoice> invoice) {
+            if (session != sessionGeneration)
+                return;
+            invoiceUploadInProgress = false;
+            updateInvoiceButtons();
+            if (!invoice)
+                return;
+
+            const QString invoiceDirectory = localInvoiceDirectory(code);
+            if (!QDir().mkpath(invoiceDirectory)) {
+                showError(tr("The invoice was created, but its local folder could not be created."));
+                return;
+            }
+            const QString localInvoicePath = QDir(invoiceDirectory).filePath(
+                QStringLiteral("%1.pdf").arg(safeInvoiceName(invoice->number)));
+            QSaveFile localFile(localInvoicePath);
+            if (!localFile.open(QIODevice::WriteOnly)
+                || localFile.write(invoice->pdf) != invoice->pdf.size() || !localFile.commit()) {
+                showError(tr("The invoice was created, but could not be saved locally: %1")
+                              .arg(localFile.errorString()));
+                return;
+            }
+            QDesktopServices::openUrl(QUrl::fromLocalFile(localInvoicePath));
+            publishInvoicePdf(code, invoice->number, invoice->pdf, invoice->amountDueCents);
+        });
     });
 }
 
