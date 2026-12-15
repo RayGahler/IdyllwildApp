@@ -33,14 +33,20 @@ void MainIdyll::signIn()
         return;
     }
 #endif
+    const QString email = ui->emailEdit->text().trimmed();
+    const QString password = ui->passwordEdit->text();
+    if (email.isEmpty() || password.isEmpty()) {
+        showError(tr("Enter your email and password."));
+        return;
+    }
     ui->signInButton->setEnabled(false);
     ui->statusbar->showMessage(QStringLiteral("Signing in…"));
     QNetworkRequest request(Firestore::signInUrl(apiKey));
     request.setTransferTimeout(15000);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     const QJsonObject body{
-        {"email", ui->emailEdit->text().trimmed()},
-        {"password", ui->passwordEdit->text()},
+        {"email", email},
+        {"password", password},
         {"returnSecureToken", true}
     };
     auto *reply = network.post(request, QJsonDocument(body).toJson());
@@ -52,7 +58,7 @@ void MainIdyll::signIn()
             const QString code = error.value("message").toString();
             QString message;
             if (code == "EMAIL_NOT_FOUND" || code == "INVALID_PASSWORD"
-                || code == "INVALID_LOGIN_CREDENTIALS") {
+                || code == "INVALID_LOGIN_CREDENTIALS" || code == "INVALID_EMAIL") {
                 message = QStringLiteral("Email or password is incorrect. Check the email and password, and confirm the account exists in Firebase Authentication.");
             } else if (code == "OPERATION_NOT_ALLOWED") {
                 message = QStringLiteral("Email and password sign-in is disabled. Enable it in Firebase Console under Authentication > Sign-in method.");

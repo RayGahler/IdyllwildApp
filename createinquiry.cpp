@@ -12,6 +12,7 @@
 #include <QGroupBox>
 #include <QJsonDocument>
 #include <QMessageBox>
+#include <QPointer>
 #include <QRandomGenerator>
 #include <QVBoxLayout>
 
@@ -94,15 +95,25 @@ void MainIdyll::openCreateInquiry()
             {"model", privateModel->text().trimmed().isEmpty() ? model->text().trimmed() : privateModel->text().trimmed()},
             {"problem", problem->toPlainText().trimmed()},
             {"preferredContact", preferredContact->currentText()}
+        }, [form = QPointer<QDialog>(&dialog), postButton, cancelButton](bool saved) {
+            // Keep the form open after a failed save so nothing typed is lost.
+            if (!form)
+                return;
+            if (saved) {
+                form->accept();
+                return;
+            }
+            postButton->setEnabled(true);
+            cancelButton->setEnabled(true);
         });
-        dialog.accept();
     });
     layout->addWidget(buttons);
     dialog.exec();
 }
 
 void MainIdyll::postNewInquiry(const QString &code, const QJsonObject &publicData,
-                               const QJsonObject &privateData)
+                               const QJsonObject &privateData,
+                               std::function<void(bool)> finished)
 {
     const auto session = sessionGeneration;
     const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
@@ -118,7 +129,7 @@ void MainIdyll::postNewInquiry(const QString &code, const QJsonObject &publicDat
         Firestore::createInquiryWrite(QStringLiteral("publicInquiries"), code, newFields(publicData)),
         Firestore::createInquiryWrite(QStringLiteral("privateInquiries"), code, newFields(privateData))
     });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, code, session] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, code, session, finished] {
         reply->deleteLater();
         if (session != sessionGeneration)
             return;
@@ -127,10 +138,14 @@ void MainIdyll::postNewInquiry(const QString &code, const QJsonObject &publicDat
         if (reply->error() != QNetworkReply::NoError || response.contains("error")) {
             showError(tr("Could not create inquiry %1. %2").arg(code, Firestore::firestoreError(
                 response.value("error").toObject(), reply->errorString())));
+            finished(false);
             return;
         }
 
+        finished(true);
         ui->codeEdit->setText(code);
+        refreshCollection(QStringLiteral("publicInquiries"));
+        refreshCollection(QStringLiteral("privateInquiries"));
         ui->statusbar->showMessage(tr("Inquiry %1 created.").arg(code));
     });
 }

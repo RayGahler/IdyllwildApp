@@ -44,9 +44,7 @@ void MainIdyll::loadPendingPage(bool background, const QString &pageToken, QJson
         query.addQueryItem("pageToken", pageToken);
         url.setQuery(query);
     }
-    QNetworkRequest request(url);
-    request.setTransferTimeout(15000);
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(idToken).toUtf8());
+    const auto request = Firestore::authorizedRequest(url, idToken);
     const auto session = sessionGeneration;
     const auto revision = pendingListRevision;
     auto *reply = network.get(request);
@@ -199,9 +197,7 @@ void MainIdyll::loadPendingInquiry()
 
     pendingCode = item->data(Qt::UserRole).toString();
     ui->pendingSelectedCodeLabel->setText(item->text());
-    QNetworkRequest request(inquiryUrl("pendingInquiries", pendingCode));
-    request.setTransferTimeout(15000);
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(idToken).toUtf8());
+    const auto request = Firestore::authorizedRequest(inquiryUrl("pendingInquiries", pendingCode), idToken);
     const auto session = sessionGeneration;
     const auto revision = pendingRecordRevision;
     auto *reply = network.get(request);

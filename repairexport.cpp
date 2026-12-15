@@ -39,9 +39,7 @@ void MainIdyll::openRepairExport(bool schedule)
     }
 
     const auto session = sessionGeneration;
-    QNetworkRequest request(Firestore::inquiryUrl(collection, code));
-    request.setTransferTimeout(15000);
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(idToken).toUtf8());
+    const auto request = Firestore::authorizedRequest(Firestore::inquiryUrl(collection, code), idToken);
     ui->createContactButton->setEnabled(false);
     ui->scheduleRepairButton->setEnabled(false);
     auto *reply = network.get(request);

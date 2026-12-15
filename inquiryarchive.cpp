@@ -60,8 +60,7 @@ void MainIdyll::loadDeletedPage(const QString &pageToken, bool preserveSelection
     url.setQuery(query);
 
     const auto session = sessionGeneration;
-    QNetworkRequest request(url);
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(idToken).toUtf8());
+    const auto request = Firestore::authorizedRequest(url, idToken);
     auto *reply = network.get(request);
     connect(reply, &QNetworkReply::finished, this,
             [this, reply, session, pageToken, preserveSelection, selectedArchiveId] {
@@ -377,8 +376,7 @@ void MainIdyll::archiveInquiryRecords(const QString &code, const QString &label,
     const auto read = [this, archive, fail, path, code, label, fromPending, checkoutClosed, session](
                           const QString &collection, const QString &field) {
         const QString name = path + "/" + collection + "/" + code;
-        QNetworkRequest request(inquiryUrl(collection, code));
-        request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(idToken).toUtf8());
+        const auto request = Firestore::authorizedRequest(inquiryUrl(collection, code), idToken);
         auto *reply = network.get(request);
         connect(reply, &QNetworkReply::finished, this,
                 [this, reply, archive, fail, path, collection, name, field, code, label, fromPending, checkoutClosed, session] {

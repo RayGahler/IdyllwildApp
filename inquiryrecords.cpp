@@ -42,9 +42,7 @@ void MainIdyll::loadCollectionPage(const QString &collection, const QString &pag
         query.addQueryItem("pageToken", pageToken);
         url.setQuery(query);
     }
-    QNetworkRequest request(url);
-    request.setTransferTimeout(15000);
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(idToken).toUtf8());
+    const auto request = Firestore::authorizedRequest(url, idToken);
     const auto session = sessionGeneration;
     auto *reply = network.get(request);
     connect(reply, &QNetworkReply::finished, this,
@@ -78,18 +76,34 @@ void MainIdyll::loadCollectionPage(const QString &collection, const QString &pag
         bool selectionRestored = false;
         {
             const QSignalBlocker blocker(list);
-            list->clear();
+            // Update rows in place so the 10-second refresh keeps the scroll position.
+            QHash<QString, QListWidgetItem *> existing;
+            for (int row = 0; row < list->count(); ++row) {
+                auto *item = list->item(row);
+                existing.insert(item->data(Qt::UserRole).toString(), item);
+            }
             if (isPublic)
                 publicStatusByCode.clear();
+            int targetRow = 0;
+            QSet<QString> seenIds;
+            QListWidgetItem *selection = nullptr;
             for (const auto &document : Firestore::newestInquiriesFirst(documents)) {
                 const QString documentId = document.value("name").toString().section('/', -1);
-                if (documentId.isEmpty())
+                if (documentId.isEmpty() || seenIds.contains(documentId))
                     continue;
+                seenIds.insert(documentId);
                 const auto fields = document.value("fields").toObject();
                 const QString code = readStringField(fields, "inquiryCode");
                 const QString displayCode = code.isEmpty() ? documentId : code;
-                auto *item = new QListWidgetItem(displayCode, list);
-                item->setData(Qt::UserRole, documentId);
+                auto *item = existing.take(documentId);
+                if (!item) {
+                    item = new QListWidgetItem(displayCode);
+                    item->setData(Qt::UserRole, documentId);
+                    list->insertItem(targetRow, item);
+                } else if (list->row(item) != targetRow) {
+                    list->insertItem(targetRow, list->takeItem(list->row(item)));
+                }
+                item->setText(displayCode);
                 item->setData(Qt::UserRole + 1, displayCode);
                 if (isPublic) {
                     const QString status = RepairStatus::normalized(readStringField(fields, "status"));
@@ -98,16 +112,19 @@ void MainIdyll::loadCollectionPage(const QString &collection, const QString &pag
                         updatePublicInvoice(fields);
                     item->setToolTip(status);
                     const QColor color = RepairStatus::accent(status);
-                    if (color.isValid())
-                        item->setForeground(color);
+                    item->setForeground(color.isValid() ? QBrush(color) : QBrush());
                 } else {
                     applyPrivateInquiryStatus(item);
                 }
-                if (documentId == selectedId) {
-                    list->setCurrentItem(item);
-                    selectionRestored = true;
-                }
+                if (documentId == selectedId)
+                    selection = item;
+                ++targetRow;
             }
+            for (auto *item : existing)
+                delete list->takeItem(list->row(item));
+            if (list->currentItem() != selection || (selection && !selection->isSelected()))
+                list->setCurrentItem(selection);
+            selectionRestored = selection != nullptr;
         }
         if (!selectedId.isEmpty() && !selectionRestored)
             loadCollectionRecord(isPublic, {});
@@ -199,9 +216,7 @@ void MainIdyll::loadCollectionRecord(bool isPublic, const QString &code)
     const QString collection = isPublic ? QStringLiteral("publicInquiries")
                                         : QStringLiteral("privateInquiries");
     const auto session = sessionGeneration;
-    QNetworkRequest request(inquiryUrl(collection, code));
-    request.setTransferTimeout(15000);
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(idToken).toUtf8());
+    const auto request = Firestore::authorizedRequest(inquiryUrl(collection, code), idToken);
     auto *reply = network.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, isPublic, code, session, revision] {
         reply->deleteLater();

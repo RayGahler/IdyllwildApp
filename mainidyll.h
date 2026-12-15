@@ -77,7 +77,8 @@ private:
     void updateInvoiceButtons();
     void applyMacSafeArea();
     void postNewInquiry(const QString &code, const QJsonObject &publicData,
-                        const QJsonObject &privateData);
+                        const QJsonObject &privateData,
+                        std::function<void(bool)> finished);
 
     void refreshPendingInquiries(bool background = false);
     void loadPendingPage(bool background, const QString &pageToken, QJsonArray documents);

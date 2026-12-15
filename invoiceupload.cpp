@@ -57,9 +57,7 @@ void MainIdyll::openInvoiceMaker()
     updateInvoiceButtons();
     ui->statusbar->showMessage(tr("Loading repair details for invoice…"));
     const auto session = sessionGeneration;
-    QNetworkRequest request(Firestore::inquiryUrl(QStringLiteral("privateInquiries"), code));
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(idToken).toUtf8());
-    request.setTransferTimeout(15000);
+    const auto request = Firestore::authorizedRequest(Firestore::inquiryUrl(QStringLiteral("privateInquiries"), code), idToken);
     auto *reply = network.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, code, session] {
         const auto response = QJsonDocument::fromJson(reply->readAll()).object();
