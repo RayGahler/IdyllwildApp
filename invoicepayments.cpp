@@ -91,22 +91,24 @@ void MainIdyll::recordOfflinePayment()
     const QLocale usd(QLocale::English, QLocale::UnitedStates);
     auto *confirm = new QMessageBox(QMessageBox::Question, tr("Record payment received"),
         tr("Confirm that you received the full %1 for invoice %2 on inquiry %3. "
-           "This marks the inquiry Done!, releases its PDF, and closes any unpaid Stripe checkout.")
+           "This marks the inquiry Done!, releases its PDF, and closes any unpaid Stripe checkout. "
+           "Choose Cancel if it has not been paid yet.")
             .arg(usd.toCurrencyString(cents / 100.0), number, code),
         QMessageBox::Cancel, this);
     auto *cash = confirm->addButton(tr("Cash"), QMessageBox::AcceptRole);
     auto *store = confirm->addButton(tr("In-Store"), QMessageBox::AcceptRole);
     auto *zelle = confirm->addButton(tr("Zelle"), QMessageBox::AcceptRole);
+    auto *other = confirm->addButton(tr("Other"), QMessageBox::AcceptRole);
     confirm->setDefaultButton(QMessageBox::Cancel);
     confirm->setAttribute(Qt::WA_DeleteOnClose);
     invoicePaymentInProgress = true;
     updateInquiryActions();
     connect(confirm, &QMessageBox::finished, this,
-            [this, confirm, cash, store, zelle, code, paymentId, number, cents, session, revision] {
+            [this, confirm, cash, store, zelle, other, code, paymentId, number, cents, session, revision] {
         if (session != sessionGeneration)
             return;
         const auto *clicked = confirm->clickedButton();
-        if ((clicked != cash && clicked != store && clicked != zelle) ||
+        if ((clicked != cash && clicked != store && clicked != zelle && clicked != other) ||
             revision != publicInquiry.revision || paymentId != publicInquiry.invoicePaymentId) {
             invoicePaymentInProgress = false;
             updateInquiryActions();
@@ -114,7 +116,8 @@ void MainIdyll::recordOfflinePayment()
         }
 
         const auto method = clicked == cash ? QStringLiteral("cash")
-            : clicked == store ? QStringLiteral("in-store") : QStringLiteral("zelle");
+            : clicked == store ? QStringLiteral("in-store")
+            : clicked == zelle ? QStringLiteral("zelle") : QStringLiteral("other");
         const QJsonObject body{{"code", code}, {"paymentId", paymentId}, {"invoiceNumber", number},
                                {"amountCents", cents}, {"method", method}};
         auto request = Firestore::authorizedRequest(Firestore::recordOfflinePaymentUrl(), idToken);

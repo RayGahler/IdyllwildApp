@@ -369,7 +369,8 @@ void MainIdyll::saveInquiryRecords(bool isPublic)
         savingInquiry = false;
         const auto result = QJsonDocument::fromJson(reply->readAll()).object();
         const auto error = result.value("error").toObject();
-        if (reply->error() != QNetworkReply::NoError || !error.isEmpty()) {
+        const bool saved = reply->error() == QNetworkReply::NoError && error.isEmpty();
+        if (!saved) {
             const bool completionDenied = isPublic && RepairStatus::normalized(fields.value("status").toString()) == QStringLiteral("Done!")
                 && error.value("status").toString() == QStringLiteral("PERMISSION_DENIED");
             showError(completionDenied
@@ -401,5 +402,9 @@ void MainIdyll::saveInquiryRecords(bool isPublic)
             ui->statusbar->showMessage(tr("Inquiry %1 saved.").arg(code));
         }
         updateInquiryActions();
+        // Done! alone leaves Pay Now on the website, so ask how an unpaid invoice was settled.
+        if (saved && isPublic && publicInquiry.code == code
+            && RepairStatus::normalized(fields.value("status").toString()) == RepairStatus::done)
+            recordOfflinePayment();
     });
 }
